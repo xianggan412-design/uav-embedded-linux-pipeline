@@ -1,0 +1,28 @@
+name: C++14 Build, Tests & Shell Check
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure CMake
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run CTest
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Check Shell Scripts Syntax
+        run: |
+          bash -n scripts/service_launcher.sh
+          bash -n scripts/service_stopper.sh
+          bash -n scripts/cross_build_template.sh

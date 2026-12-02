@@ -1,0 +1,10 @@
+build/
+build_make/
+*.o
+*.a
+*.so
+*.bin
+.DS_Store
+__pycache__/
+.vscode/
+.idea/
