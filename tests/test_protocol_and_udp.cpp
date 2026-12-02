@@ -1,7 +1,7 @@
 #include <atomic>
-#include <cassert>
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <mutex>
 #include <thread>
@@ -11,6 +11,14 @@
 #include "uav_ref/graceful_udp_gateway.hpp"
 
 using namespace uav_ref;
+
+#define REQUIRE(cond)                                                                           \
+    do {                                                                                        \
+        if (!(cond)) {                                                                          \
+            std::cerr << "[FAIL] " << __FILE__ << ":" << __LINE__ << ": " << #cond << "\n";     \
+            std::abort();                                                                       \
+        }                                                                                       \
+    } while (0)
 
 namespace {
 
@@ -42,18 +50,18 @@ void test_binary_fsm_sticky_split_noise_and_bounds() {
         parser.feed_byte(b);
     }
 
-    assert(parser.checksum_errors() == 1);
-    assert(parser.length_errors() == 1);
-    assert(parser.frames_parsed() == 2);
-    assert(parsed.size() == 2);
-    assert(parsed[0].cmd == 0x40u && parsed[0].payload == p1);
-    assert(parsed[1].cmd == 0x70u && parsed[1].payload == p2);
+    REQUIRE(parser.checksum_errors() == 1);
+    REQUIRE(parser.length_errors() == 1);
+    REQUIRE(parser.frames_parsed() == 2);
+    REQUIRE(parsed.size() == 2);
+    REQUIRE(parsed[0].cmd == 0x40u && parsed[0].payload == p1);
+    REQUIRE(parsed[1].cmd == 0x70u && parsed[1].payload == p2);
 
     // Empty-payload heartbeat frame (CMD 0x00)
     const auto hb = encode_binary_frame(0x00u, nullptr, 0u);
     parser.feed_buffer(hb.data(), hb.size());
-    assert(parsed.size() == 3);
-    assert(parsed[2].cmd == 0x00u && parsed[2].payload.empty());
+    REQUIRE(parsed.size() == 3);
+    REQUIRE(parsed[2].cmd == 0x00u && parsed[2].payload.empty());
 }
 
 void test_dual_source_aggregator_and_manual_silence() {
@@ -63,8 +71,8 @@ void test_dual_source_aggregator_and_manual_silence() {
     gs.kp_roll = 1.8f;
     gs.cmd_idx = 14;  // Takeoff
     const AggregatedMcuPacket p1 = agg.on_ground_station_command(gs);
-    assert(p1.has_gs == 1 && p1.has_plan == 0);
-    assert(p1.gs.cmd_idx == 14);
+    REQUIRE(p1.has_gs == 1 && p1.has_plan == 0);
+    REQUIRE(p1.gs.cmd_idx == 14);
 
     // 50 Hz planner output merges cached GS config and converts mm/s -> m/s
     PlannerFixedPointCmd plan{};
@@ -77,17 +85,17 @@ void test_dual_source_aggregator_and_manual_silence() {
     plan.manual_override = false;
 
     AggregatedMcuPacket p2{};
-    assert(agg.on_planner_command(plan, p2));
-    assert(p2.has_gs == 1 && p2.has_plan == 1);
-    assert(p2.gs.cmd_idx == 14);
-    assert(std::fabs(p2.vx_mps - 1.5f) < 1e-4f);
-    assert(std::fabs(p2.vy_mps + 0.5f) < 1e-4f);
-    assert(std::fabs(p2.yaw_rate_dps - 57.29578f) < 1e-2f);
+    REQUIRE(agg.on_planner_command(plan, p2));
+    REQUIRE(p2.has_gs == 1 && p2.has_plan == 1);
+    REQUIRE(p2.gs.cmd_idx == 14);
+    REQUIRE(std::fabs(p2.vx_mps - 1.5f) < 1e-4f);
+    REQUIRE(std::fabs(p2.vy_mps + 0.5f) < 1e-4f);
+    REQUIRE(std::fabs(p2.yaw_rate_dps - 57.29578f) < 1e-2f);
 
     // Manual takeover MUST silence autonomous planner output
     plan.manual_override = true;
     AggregatedMcuPacket p3{};
-    assert(!agg.on_planner_command(plan, p3));
+    REQUIRE(!agg.on_planner_command(plan, p3));
 }
 
 void test_udp_loopback_and_graceful_fast_shutdown() {
@@ -95,11 +103,11 @@ void test_udp_loopback_and_graceful_fast_shutdown() {
     GracefulUdpGateway tx_gw;
 
     // Bind receiver on OS-assigned ephemeral loopback port
-    assert(rx_gw.open("127.0.0.1", 0, "127.0.0.1", 0, 50));
+    REQUIRE(rx_gw.open("127.0.0.1", 0, "127.0.0.1", 0, 50));
     const uint16_t rx_port = rx_gw.bound_port();
-    assert(rx_port > 0);
+    REQUIRE(rx_port > 0);
 
-    assert(tx_gw.open("127.0.0.1", 0, "127.0.0.1", rx_port, 50));
+    REQUIRE(tx_gw.open("127.0.0.1", 0, "127.0.0.1", rx_port, 50));
 
     std::mutex mu;
     std::vector<BinaryFrame> received;
@@ -111,7 +119,7 @@ void test_udp_loopback_and_graceful_fast_shutdown() {
         30000);  // 30-second heartbeat interval
 
     const uint8_t payload[4] = {0xDE, 0xAD, 0xBE, 0xEF};
-    assert(tx_gw.send_frame(0x41u, payload, sizeof(payload)));
+    REQUIRE(tx_gw.send_frame(0x41u, payload, sizeof(payload)));
 
     // Wait briefly for loopback frame delivery
     for (int i = 0; i < 40; ++i) {
@@ -126,10 +134,10 @@ void test_udp_loopback_and_graceful_fast_shutdown() {
 
     {
         std::lock_guard<std::mutex> lock(mu);
-        assert(!received.empty());
-        assert(received[0].cmd == 0x41u);
-        assert(received[0].payload.size() == 4);
-        assert(received[0].payload[0] == 0xDE && received[0].payload[3] == 0xEF);
+        REQUIRE(!received.empty());
+        REQUIRE(received[0].cmd == 0x41u);
+        REQUIRE(received[0].payload.size() == 4);
+        REQUIRE(received[0].payload[0] == 0xDE && received[0].payload[3] == 0xEF);
     }
 
     // Even with a 30-second heartbeat thread and blocked recvfrom(), stop() must finish fast (< 500ms).
@@ -138,7 +146,7 @@ void test_udp_loopback_and_graceful_fast_shutdown() {
     tx_gw.stop();
     const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now() - t0).count();
-    assert(elapsed_ms < 500);
+    REQUIRE(elapsed_ms < 500);
 }
 
 }  // namespace

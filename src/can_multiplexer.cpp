@@ -4,6 +4,7 @@
 #include <poll.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cmath>
 #include <cstring>
@@ -108,8 +109,9 @@ int FairCanMultiplexer::open_filtered_socketcan(const std::string& ifname,
     }
 
     struct ifreq ifr{};
-    std::strncpy(ifr.ifr_name, ifname.c_str(), IFNAMSIZ - 1);
-    ifr.ifr_name[IFNAMSIZ - 1] = '\0';
+    const std::size_t copy_len = std::min(ifname.size(), static_cast<std::size_t>(IFNAMSIZ - 1));
+    std::memcpy(ifr.ifr_name, ifname.data(), copy_len);
+    ifr.ifr_name[copy_len] = '\0';
 
     if (::ioctl(fd, SIOCGIFINDEX, &ifr) < 0) {
         ::close(fd);
